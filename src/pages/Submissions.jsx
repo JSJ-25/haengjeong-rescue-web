@@ -75,7 +75,7 @@ export default function Submissions() {
 const ROW_COLS = [
   { key: 'name', label: '성명' },
   { key: 'resident_num_masked', label: '주민번호', render: (r) => <span className="rrn">{r.resident_num_masked || '-'}</span> },
-  { key: 'full_days', label: '만근일', num: true, render: (r) => `${num(r.full_days)}일` },
+  { key: 'full_days', label: '만근일', num: true, render: (r) => (r.full_days === null || r.full_days === undefined || r.full_days === '' ? '-' : `${num(r.full_days)}일`) },
   { key: 'claim_total', label: '청구액', num: true, render: (r) => won(r.claim_total) },
   { key: 'deduction_total', label: '공제액', num: true, render: (r) => won(r.deduction_total) },
   { key: 'net_pay', label: '실지급액', num: true, render: (r) => won(r.net_pay) },
