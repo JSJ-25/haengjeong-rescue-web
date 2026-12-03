@@ -90,6 +90,8 @@ export function Tour({ path, onDone }) {
   const next = () => (i + 1 < steps.length ? setI(i + 1) : finish())
   useEffect(() => {
     const key = (e) => {
+      // 메뉴 검색(Ctrl K) 창이 위에 열려 있거나 그 창에서 누른 키(Esc로 닫는 순간 포함)는 검색 창 몫이다
+      if (document.querySelector('.palette') || e.target?.closest?.('.palette')) return
       if (e.key === 'Escape') finish()
       else if ((e.key === 'Enter' || e.key === 'ArrowRight') && steps) next()
       else if (e.key === 'ArrowLeft' && i > 0) setI(i - 1)
