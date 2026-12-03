@@ -6,6 +6,10 @@ import { Alert, Badge, Card, ErrorBox, LABEL, Modal, PageHead, REASON, Stat, Tab
 
 // 검증 오류의 항목 이름은 엑셀 머리글 그대로 온다. 화면의 다른 곳과 같은 말로 보여 준다.
 const FIELD_NAME = { '청구 계': '청구 합계', '공제 계': '공제 합계', 계좌입금액: '실지급액' }
+// 금액을 비교하는 오류(금액 계산·합계 행·시스템 계산 차액)는 값이 모두 금액이라 천 단위 쉼표를 붙인다.
+// 다른 오류의 값(주민번호·날짜·계좌번호 등)은 받은 그대로 둔다.
+const MONEY_ISSUES = new Set(['amount_mismatch', 'total_mismatch', 'payroll_diff'])
+const issueVal = (r, v) => (v === null || v === undefined ? '-' : MONEY_ISSUES.has(r.issue_type) && /^-?\d+(\.\d+)?$/.test(String(v)) ? num(v) : v)
 
 export default function Submissions() {
   const { scope, toast } = useApp()
@@ -71,7 +75,7 @@ export default function Submissions() {
 const ROW_COLS = [
   { key: 'name', label: '성명' },
   { key: 'resident_num_masked', label: '주민번호', render: (r) => <span className="rrn">{r.resident_num_masked || '-'}</span> },
-  { key: 'full_days', label: '만근일', num: true, render: (r) => `${num(r.full_days)}일` },
+  { key: 'full_days', label: '만근일', num: true, render: (r) => (r.full_days === null || r.full_days === undefined || r.full_days === '' ? '-' : `${num(r.full_days)}일`) },
   { key: 'claim_total', label: '청구액', num: true, render: (r) => won(r.claim_total) },
   { key: 'deduction_total', label: '공제액', num: true, render: (r) => won(r.deduction_total) },
   { key: 'net_pay', label: '실지급액', num: true, render: (r) => won(r.net_pay) },
@@ -82,8 +86,8 @@ export const ISSUE_COLS = [
   { key: 'title', label: '오류', render: (r) => <><Badge v={r.blocking ? 'rejected' : 'needs_review'}>{r.blocking ? '반드시 수정' : '확인 후 진행'}</Badge> {r.title}</> },
   { key: 'person_name', label: '대상자' },
   { key: 'field_label', label: '항목', render: (r) => FIELD_NAME[r.field_label] ?? r.field_label ?? '-' },
-  { key: 'actual_val', label: '입력값' },
-  { key: 'expected_val', label: '맞는 값' },
+  { key: 'actual_val', label: '입력값', render: (r) => issueVal(r, r.actual_val) },
+  { key: 'expected_val', label: '맞는 값', render: (r) => issueVal(r, r.expected_val) },
   { key: 'src', label: '엑셀 위치', render: (r) => (r.source.row_index ? `${r.source.sheet_name || ''} ${r.source.row_index}행` : '-') },
   { key: 'res', label: '상태', render: (r) => (r.is_resolved ? <Badge v="completed">해결</Badge> : <Badge v="needs_review">미해결</Badge>) },
 ]
@@ -183,7 +187,8 @@ function SubmissionDetail({ id, onClose, onChanged }) {
                   { key: 'doc_type', label: '문서', render: (r) => (r.doc_type === 'payment_claim' ? '청구서' : '근무확인서') },
                   { key: 'status', label: '상태', render: (r) => <Badge v={r.status} /> },
                   { key: 'doc_version', label: '문서 차수' },
-                  { key: 'a', label: '', render: (r) => <button className="btn sm" onClick={() => api.download(`/api/signatures/versions/${d.version.id}/rows/${r.row_id}/${r.doc_type}/pdf`)}>PDF</button> },
+                  // 기준 명단에서 찾지 못한 사람(unmatched)은 서버가 문서를 만들 수 없어 PDF 버튼을 끈다
+                  { key: 'a', label: '', render: (r) => <button className="btn sm" disabled={r.status === 'unmatched'} title={r.status === 'unmatched' ? '기준 명단에 없는 사람이라 문서를 만들 수 없습니다.' : undefined} onClick={() => api.download(`/api/signatures/versions/${d.version.id}/rows/${r.row_id}/${r.doc_type}/pdf`)}>PDF</button> },
                 ]} />
               </>
             )}
