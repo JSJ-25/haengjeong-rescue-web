@@ -205,6 +205,7 @@ textarea.input { height: auto; padding: 9px 12px; min-height: 84px; resize: vert
 .drop.has { border-style: solid; border-color: var(--primary-line); background: var(--primary-weak); color: var(--text); }
 .drop small { color: var(--text-muted); font-size: 12.5px; }
 .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+small.drop-bad { color: var(--danger); font-size: 13px; }
 
 /* ---------- 표 ---------- */
 .table-tools { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
@@ -405,6 +406,8 @@ tbody tr { animation: rowIn .35s var(--ease) both; animation-delay: calc(min(var
 
 /* ---------- 페이지 투어 ---------- */
 .tour { position: fixed; inset: 0; z-index: 80; }
+/* 화면 안내 중에 메뉴 검색(Ctrl K)을 열면 검색 창이 안내 말풍선 위에 보이게 한다 (자리 비움 화면 200보다는 아래) */
+.palette-wrap { z-index: 90; }
 .tour-block { position: absolute; inset: 0; cursor: pointer; }
 .tour-spot { position: fixed; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(8, 16, 34, .58), 0 0 0 2px var(--agent); transition: all .5s var(--ease); pointer-events: none; }
 .tour-cursor { position: fixed; z-index: 2; }

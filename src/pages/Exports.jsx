@@ -16,7 +16,10 @@ const FILE_PATH = {
 const PROJECT_ONLY = ['EX-01', 'EX-05']
 
 export default function Exports() {
-  const { scope } = useApp()
+  const { scope, user } = useApp()
+  // 주민번호가 들어가는 양식은 서버가 개인정보 출력 권한을 확인한다. 권한이 없는 계정은 누르기 전에 막고 이유를 보여 준다.
+  // 관리자는 서버 설정(시연용 전체 역할)에 따라 가능할 수 있어 막지 않는다(서버가 최종 판단).
+  const piiOk = user.role === 'system_admin' || (user.pii_access && user.role !== 'viewer')
   const depts = useDeptNames()
   const [modal, open] = useModal()
   const [tab, setTab] = useUrlState('tab', 'formats')
@@ -57,7 +60,9 @@ export default function Exports() {
                         { key: 'name', label: '양식', render: (r) => <><b title={r.code}>{formatName(r.name)}</b> {!r.confirmed && <span title="공식 양식이 확정되기 전의 임시 양식입니다. 제출처 양식과 다를 수 있습니다."><Badge v="needs_review">임시 양식</Badge></span>}</> },
             { key: 'effective_year', label: '기준 연도' },
             { key: 'pii', label: '개인정보', render: (r) => (r.contains_pii ? <Badge v="rejected">주민번호 포함</Badge> : '-') },
-                        { key: 'a', label: '', render: (r) => <button className="btn sm primary" onClick={() => make(r)}>파일 만들기</button> },
+                        { key: 'a', label: '', render: (r) => (r.contains_pii && !piiOk
+              ? <><button className="btn sm primary" disabled title="개인정보 출력 권한이 있는 계정만 만들 수 있습니다.">파일 만들기</button> <small className="muted">개인정보 권한 필요</small></>
+              : <button className="btn sm primary" onClick={() => make(r)}>파일 만들기</button>) },
           ]} />
         </Card>
       )}

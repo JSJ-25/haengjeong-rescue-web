@@ -51,7 +51,7 @@ export const LABEL = {
   awaiting_integration: ['외부 처리 대기', 'yellow'], pending: ['처리 대기', 'blue'], completed: ['완료', 'green'], duplicate_resolved: ['중복 종결', ''],
   calculated: ['계산 완료', 'blue'], payment_blocked: ['지급 차단', 'red'], paid: ['지급 완료', 'green'],
   present: ['출근', 'green'], early_leave: ['조퇴', 'yellow'], annual_leave: ['연차', 'blue'], absent: ['결근', 'red'],
-  unsigned: ['미서명', 'yellow'], signed: ['서명 완료', 'green'], resign_required: ['재서명 필요', 'red'], unmatched: ['불일치', 'red'],
+  unsigned: ['미서명', 'yellow'], signed: ['서명 완료', 'green'], resign_required: ['재서명 필요', 'red'], unmatched: ['명단에 없음', 'red'],
   stale: ['재계산 필요', 'red'], join: ['입사 정산', 'blue'], exit: ['퇴사 정산', ''],
   matched: ['일치', 'green'], mismatched: ['불일치', 'red'], unreadable: ['인식 못 함', 'yellow'],
 }
@@ -453,20 +453,33 @@ export function Modal({ title, sub, onClose, children, footer, wide }) {
 }
 
 /* ---------- 폼 ---------- */
+// 받을 수 있는 확장자(accept: '.xlsx,.xls')인지 본다. 파일 고르기 창의 제한은 끌어다 놓기에는 적용되지 않아 직접 확인한다
+const acceptsFile = (accept, name) => !accept || accept.split(',').some((a) => name.toLowerCase().endsWith(a.trim().toLowerCase()))
+// 1 KB보다 작은 파일이 '0 KB'로 보이지 않게
+const fileSize = (n) => (n < 1024 ? '1 KB 미만' : `${(n / 1024).toFixed(0)} KB`)
 export function Dropzone({ value, onChange, accept, required, id }) {
   const [over, setOver] = useState(false)
-  const pick = (f) => f && onChange(f)
+  const [bad, setBad] = useState(null)
+  const pick = (f) => {
+    if (!f) return
+    if (!acceptsFile(accept, f.name)) { setBad(f.name); return }
+    setBad(null)
+    onChange(f)
+  }
   return (
-    <label className={`drop${over ? ' over' : ''}${value ? ' has' : ''}`}
-      onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
-      onDrop={(e) => { e.preventDefault(); setOver(false); pick(e.dataTransfer.files[0]) }}>
-      <input id={id} type="file" accept={accept} required={required && !value} onChange={(e) => pick(e.target.files[0])} />
-      {value ? (
-        <><Paperclip size={20} /><b>{value.name}</b><small>{(value.size / 1024).toFixed(0)} KB · 눌러서 바꾸기</small></>
-      ) : (
-        <><FileUp size={22} /><span><b>파일을 끌어다 놓거나</b> 눌러서 선택</span>{accept && <small>{accept.replaceAll(',', ' · ')}</small>}</>
-      )}
-    </label>
+    <>
+      <label className={`drop${over ? ' over' : ''}${value ? ' has' : ''}`}
+        onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+        onDrop={(e) => { e.preventDefault(); setOver(false); pick(e.dataTransfer.files[0]) }}>
+        <input id={id} type="file" accept={accept} required={required && !value} onChange={(e) => pick(e.target.files[0])} />
+        {value ? (
+          <><Paperclip size={20} /><b>{value.name}</b><small>{fileSize(value.size)} · 눌러서 바꾸기</small></>
+        ) : (
+          <><FileUp size={22} /><span><b>파일을 끌어다 놓거나</b> 눌러서 선택</span>{accept && <small>{accept.replaceAll(',', ' · ')}</small>}</>
+        )}
+      </label>
+      {bad && <small className="drop-bad" role="alert">{bad}: {accept.replaceAll(',', ' · ')} 파일만 올릴 수 있습니다.</small>}
+    </>
   )
 }
 
