@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Pencil, UserPlus } from 'lucide-react'
+import { FileSpreadsheet, Pencil, UserPlus } from 'lucide-react'
 import { api } from '../api'
 import { Badge, Person, Card, ErrorBox, Modal, PII_FIELD, PageHead, REASON, Rrn, Table, clean, date, num, useApi, useApp, useDeptNames, deptField, projectField, useModal, won, useUrlState } from '../ui'
 import { canEdit, canRevealPii } from '../roles'
+import ParticipantImport from './ParticipantImport'
 
 const afterStart = (key) => (v, all) => (all[key] && v < all[key] ? '시작일보다 빠를 수 없습니다.' : null)
 
@@ -13,6 +14,7 @@ export default function Participants() {
   const [modal, open] = useModal()
   const [status, setStatus] = useUrlState('status')
   const [person, setPerson] = useState(null)
+  const [bulk, setBulk] = useState(false)
   const list = useApi('/api/participants', { project_code: scope.project_code, department_code: scope.department_code, work_month: scope.work_month, status })
 
   const register = () => open({
@@ -59,6 +61,8 @@ export default function Participants() {
   return (
     <>
       <PageHead tag="FN-01" title="참여자 관리" desc="업무월에 근무하는 참여자와 부서 배치. 행을 누르면 개인 이력을 보고, 퇴사 처리도 그 창에서 합니다.">
+        {/* 화면 안내는 첫 강조(primary) 버튼을 짚으므로 엑셀 등록은 일반 버튼으로 둔다 */}
+        {edit && <button className="btn" onClick={() => setBulk(true)}><FileSpreadsheet size={16} />엑셀로 등록</button>}
         {edit && <button className="btn primary" onClick={register}><UserPlus size={16} />참여자 등록</button>}
       </PageHead>
       <Card
@@ -95,6 +99,7 @@ export default function Participants() {
       </Card>
       {/* 퇴사는 되돌리기 어려워 목록의 '부서 이동' 옆에서 빼고, 개인 이력 창 안에서만 하게 한다 */}
       {person && <PersonDrawer id={person.person_id} row={person} onClose={() => setPerson(null)} onChanged={list.reload} onExit={() => { setPerson(null); exit(person) }} />}
+      {bulk && <ParticipantImport scope={scope} depts={depts} onClose={() => setBulk(false)} onDone={list.reload} />}
       {modal}
     </>
   )
