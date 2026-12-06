@@ -96,11 +96,11 @@ function Ex02() {
     const names = chosen.map((r) => r.name)
     open({
       title: `${title} 신고 완료 표시`, danger: true,
-      intro: [
-        `아래 ${chosen.length}명을 공단 ${title} 신고 완료로 표시합니다.`,
-        names.slice(0, 20).join(', ') + (names.length > 20 ? ` 외 ${names.length - 20}명` : ''),
-        '완료로 표시하면 이후 신고 파일에서 빠지고, 이 화면에서 취소할 수 없습니다. 공단 신고를 실제로 마친 사람만 표시하세요.',
-      ].join('\n'),
+      intro: <>
+        {`아래 ${chosen.length}명을 공단 ${title} 신고 완료로 표시합니다.`}{'\n'}
+        {names.slice(0, 20).join(', ')}{names.length > 20 ? ` 외 ${names.length - 20}명` : ''}{'\n'}
+        완료로 표시하면 이후 신고 파일에서 빠지고, 이 화면에서 취소할 수 없습니다. 공단 신고를 실제로 마친 사람만 표시하세요.
+      </>,
       submitLabel: `${chosen.length}명 신고 완료 표시`,
       onSubmit: async () => {
         await api.post('/api/exports/EX-02/reports', { kind, participation_ids: chosen.map((r) => r.participation_id) })

@@ -1,10 +1,14 @@
 import { useState } from 'react'
 import { Pencil, UserPlus } from 'lucide-react'
 import { api } from '../api'
-import { Badge, Person, Card, ErrorBox, Modal, PageHead, REASON, Table, clean, date, num, useApi, useApp, useDeptNames, deptField, projectField, useModal, won, useUrlState } from '../ui'
+import { Badge, Person, Card, ErrorBox, Modal, PII_FIELD, PageHead, REASON, Rrn, Table, clean, date, num, useApi, useApp, useDeptNames, deptField, projectField, useModal, won, useUrlState } from '../ui'
+import { canEdit, canRevealPii } from '../roles'
+
+const afterStart = (key) => (v, all) => (all[key] && v < all[key] ? '시작일보다 빠를 수 없습니다.' : null)
 
 export default function Participants() {
-  const { scope } = useApp()
+  const { scope, user } = useApp()
+  const edit = canEdit(user.role)
   const depts = useDeptNames()
   const [modal, open] = useModal()
   const [status, setStatus] = useUrlState('status')
@@ -17,16 +21,16 @@ export default function Participants() {
     intro: '같은 주민번호가 이미 있으면 그 사람의 재참여로 기록됩니다.',
     initial: { project_code: scope.project_code, department_code: scope.department_code, contract_hours: 8 },
     fields: [
-      { name: 'name', label: '성명', required: true },
-      { name: 'resident_num', label: '주민등록번호', required: true, placeholder: '000000-0000000' },
+      { name: 'name', label: '성명', required: true, ...PII_FIELD.name },
+      { name: 'resident_num', label: '주민등록번호', required: true, ...PII_FIELD.resident_num },
       projectField(depts, { required: true }),
       deptField(depts, scope.project_code, { required: true }),
       { name: 'start_date', label: '참여 시작일', type: 'date', required: true },
-      { name: 'end_date', label: '참여 종료일', type: 'date' },
-      { name: 'contract_hours', label: '1일 계약시간', type: 'number', required: true, hint: '1~8시간' },
-      { name: 'unit_wage', label: '시급(원)', type: 'number', required: true },
-      { name: 'bank_account', label: '계좌', full: true },
-      { name: 'mobile', label: '휴대전화' },
+      { name: 'end_date', label: '참여 종료일', type: 'date', validate: afterStart('start_date') },
+      { name: 'contract_hours', label: '1일 계약시간', type: 'number', required: true, hint: '1~8시간', min: 1, max: 8, integer: true },
+      { name: 'unit_wage', label: '시급(원)', type: 'number', required: true, min: 0, max: 1000000, step: 1, integer: true },
+      { name: 'bank_account', label: '계좌', full: true, ...PII_FIELD.bank_account },
+      { name: 'mobile', label: '휴대전화', ...PII_FIELD.phone },
       { name: 'first_hire_date', label: '최초 채용일', type: 'date' },
     ],
     submitLabel: '등록',
@@ -34,7 +38,7 @@ export default function Participants() {
   })
 
   const transfer = (r) => open({
-    title: `${r.name} 부서 이동`,
+    title: <>{r.name} 부서 이동</>,
     intro: '적용일부터 새 부서로 배치되고, 이전 배치는 전날로 끝납니다.',
     fields: [
       deptField(depts, r.project_code, { label: '새 부서', required: true }),
@@ -45,9 +49,9 @@ export default function Participants() {
   })
 
   const exit = (r) => open({
-    title: `${r.name} 퇴사 처리`,
+    title: <>{r.name} 퇴사 처리</>,
     danger: true,
-    fields: [{ name: 'end_date', label: '마지막 근무일', type: 'date', required: true }, { ...REASON, hint: '최대 200자' }],
+    fields: [{ name: 'end_date', label: '마지막 근무일', type: 'date', required: true, validate: (v) => (r.start_date && v < r.start_date ? '참여 시작일보다 빠를 수 없습니다.' : null) }, { ...REASON, maxLength: 200, hint: '최대 200자' }],
     submitLabel: '퇴사 처리',
     onSubmit: async (v) => { await api.post(`/api/participants/${r.participation_id}/exit`, v); list.reload() },
   })
@@ -55,7 +59,7 @@ export default function Participants() {
   return (
     <>
       <PageHead tag="FN-01" title="참여자 관리" desc="업무월에 근무하는 참여자와 부서 배치. 행을 누르면 개인 이력을 보고, 퇴사 처리도 그 창에서 합니다.">
-        <button className="btn primary" onClick={register}><UserPlus size={16} />참여자 등록</button>
+        {edit && <button className="btn primary" onClick={register}><UserPlus size={16} />참여자 등록</button>}
       </PageHead>
       <Card
         title={`참여자 ${list.data ? num(list.data.length) + '명' : ''}`}
@@ -73,14 +77,14 @@ export default function Participants() {
           emptyHint="상단에서 사업·업무월을 확인하거나 참여자를 등록하세요."
           columns={[
             { key: 'name', label: '성명', render: (r) => <Person name={r.name} /> },
-            { key: 'resident_num_masked', label: '주민번호', render: (r) => <span className="rrn">{r.resident_num_masked}</span> },
+            { key: 'resident_num_masked', label: '주민번호', render: (r) => <Rrn v={r.resident_num_masked} /> },
             { key: 'department_code', label: '부서' },
             { key: 'p', label: '참여 기간', render: (r) => `${date(r.start_date)} ~ ${r.end_date ? date(r.end_date) : ''}` },
             { key: 'contract_hours', label: '계약시간', num: true, render: (r) => (r.contract_hours == null ? "-" : `${r.contract_hours}시간`) },
             { key: 'unit_wage', label: '시급', num: true, render: (r) => won(r.unit_wage) },
             { key: 'status', label: '상태', render: (r) => <Badge v={r.status} /> },
             {
-              key: 'a', label: '', render: (r) => r.status !== 'exited' && (
+              key: 'a', label: '', render: (r) => edit && r.status !== 'exited' && (
                 <div className="actions" onClick={(e) => e.stopPropagation()}>
                   <button className="btn sm" onClick={() => transfer(r)}>부서 이동</button>
                 </div>
@@ -98,6 +102,7 @@ export default function Participants() {
 
 function PersonDrawer({ id, row, onClose, onChanged, onExit }) {
   const { user } = useApp()
+  const can = canEdit(user.role)
   const [modal, open] = useModal()
   const [rrn, setRrn] = useState(null)
   const p = useApi(`/api/participants/persons/${id}`)
@@ -117,10 +122,10 @@ function PersonDrawer({ id, row, onClose, onChanged, onExit }) {
     cols: true,
     initial: { name: d.name, mobile: d.mobile || '', phone: d.phone || '', first_hire_date: d.first_hire_date || '' },
     fields: [
-      { name: 'name', label: '성명' },
-      { name: 'bank_account', label: '계좌 (바꿀 때만)' },
-      { name: 'mobile', label: '휴대전화' },
-      { name: 'phone', label: '전화' },
+      { name: 'name', label: '성명', ...PII_FIELD.name },
+      { name: 'bank_account', label: '계좌 (바꿀 때만)', ...PII_FIELD.bank_account },
+      { name: 'mobile', label: '휴대전화', ...PII_FIELD.phone },
+      { name: 'phone', label: '전화', ...PII_FIELD.phone },
       { name: 'first_hire_date', label: '최초 채용일', type: 'date' },
       REASON,
     ],
@@ -128,19 +133,20 @@ function PersonDrawer({ id, row, onClose, onChanged, onExit }) {
   })
 
   return (
-    <Modal title={d ? `${d.name} 개인 이력` : '개인 이력'} onClose={onClose} wide
-      footer={d && <>
+    <Modal title={d ? <>{d.name} 개인 이력</> : '개인 이력'} onClose={onClose} wide
+      footer={d && can && <>
         {row && row.status !== 'exited' && <button className="btn danger" style={{ marginRight: 'auto' }} onClick={onExit} title="목록에서 고른 참여(사업·부서)를 퇴사 처리합니다">퇴사 처리</button>}
-        {user.pii_access && <button className="btn" onClick={reveal}>주민번호 조회</button>}
+        {canRevealPii(user) && <button className="btn" onClick={reveal}>주민번호 조회</button>}
         <button className="btn primary" onClick={edit}><Pencil size={15} />인적 정보 수정</button>
       </>}>
       <ErrorBox error={p.error} />
       {d && (
         <>
           <dl className="dl" style={{ marginBottom: 20 }}>
-            <dt>주민번호</dt><dd className="rrn">{rrn || d.resident_num_masked}</dd>
+            <dt>주민번호</dt><dd><Rrn v={rrn || d.resident_num_masked} /></dd>
             <dt>계좌 등록</dt><dd>{d.has_bank_account ? '등록됨' : <Badge v="x">미등록</Badge>}</dd>
             <dt>휴대전화</dt><dd>{d.mobile || '-'}</dd>
+            <dt>전화</dt><dd>{d.phone || '-'}</dd>
             <dt>최초 채용일</dt><dd>{date(d.first_hire_date)}</dd>
           </dl>
           <div className="card">

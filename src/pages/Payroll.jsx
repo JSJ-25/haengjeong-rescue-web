@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api } from '../api'
 import PayrollBreakdown from './PayrollBreakdown'
 import { Alert, Badge, Card, ErrorBox, Modal, Person, PageHead, REASON, Stat, Table, Tabs, clean, num, useApi, useApp, useDeptNames, deptField, projName, useModal, won, useUrlState, label, RECALC_REASON } from '../ui'
+import { canEdit } from '../roles'
 
 const AMOUNT_COLS = [
   { key: 'base_pay', label: '기본급', num: true, render: (r) => won(r.base_pay) },
@@ -37,7 +38,8 @@ const reusableInput = (d) => {
 }
 
 function Summary() {
-  const { scope } = useApp()
+  const { scope, user } = useApp()
+  const can = canEdit(user.role)
   const [modal, open] = useModal()
   const [sel, setSel] = useState(null)
   // 일괄 재계산 진행: { done, total, failed: [{ name, msg }], skipped: [{ name, msg }], running }
@@ -97,8 +99,8 @@ function Summary() {
         : (
           <Alert type={bulk.failed.length || bulk.skipped.length ? 'warn' : 'success'}>
             {`${num(ok)}명을 다시 계산했습니다.`}
-            {bulk.skipped.length > 0 && `\n건너뜀 ${num(bulk.skipped.length)}명: ${list(bulk.skipped)}`}
-            {bulk.failed.length > 0 && `\n실패 ${num(bulk.failed.length)}명: ${list(bulk.failed)}`}
+            {bulk.skipped.length > 0 && <>{'\n'}건너뜀 {num(bulk.skipped.length)}명: {list(bulk.skipped)}</>}
+            {bulk.failed.length > 0 && <>{'\n'}실패 {num(bulk.failed.length)}명: {list(bulk.failed)}</>}
             {bulk.done < bulk.total && `\n로그인이 만료되어 ${num(bulk.total - bulk.done)}명은 시도하지 못했습니다.`}
             {' '}<button type="button" className="btn sm ghost" onClick={() => setBulk(null)}>닫기</button>
           </Alert>
@@ -112,7 +114,7 @@ function Summary() {
       {need && (
         <Card title="재계산 필요" count={recalc.length} actions={<>
           <span className="muted">행을 누르면 바뀐 원천 자료와 계산 근거를 봅니다.</span>
-          <button className="btn sm primary" disabled={running || people.loading} onClick={recalcAll}>지난 입력값으로 일괄 재계산</button>
+          {can && <button className="btn sm primary" disabled={running || people.loading} onClick={recalcAll}>지난 입력값으로 일괄 재계산</button>}
         </>}>
           <Table loading={people.loading} rows={recalc} onRow={running ? undefined : setSel} empty="재계산 대상이 없습니다." columns={[
             { key: 'name', label: '성명', render: (r) => <Person name={r.name} sub={r.resident_num_masked} /> },
@@ -155,7 +157,8 @@ function People() {
 }
 
 function PayrollDetail({ p, onClose, onChanged }) {
-  const { scope } = useApp()
+  const { scope, user } = useApp()
+  const can = canEdit(user.role)
   const depts = useDeptNames()
   const [modal, open] = useModal()
   const r = useApi(`/api/payroll/${p.participation_id}`, { work_month: scope.work_month })
@@ -178,7 +181,7 @@ function PayrollDetail({ p, onClose, onChanged }) {
         }
       : { department_code: p.department_code, weekly_holiday_hours: 0, unused_annual_leave_hours: 0, worker_deductions: 0, employer_contributions: 0, insurance_mode: 'manual', annual_leave_opening_hours: 0, annual_leave_earned_months: '0' }
     open({
-      title: `${p.name} ${scope.work_month} 계산`,
+      title: <>{p.name} {scope.work_month} 계산</>,
       intro: [
         '근태는 전자출석에서 가져옵니다. 부서별 조정값만 입력합니다.',
         one ? '지난 계산에 입력한 값으로 채워 두었습니다. 바뀐 값만 고치세요.' : null,
@@ -193,11 +196,11 @@ function PayrollDetail({ p, onClose, onChanged }) {
           options: [['manual', '직접 입력 (보험료를 근로자 공제액에 포함)'], ['linked', '4대보험 화면의 확정 보험료 사용']],
           hint: '확정 보험료를 쓰면 근로자 공제액에는 보험료를 뺀 기타 공제만 입력합니다.',
         },
-        { name: 'weekly_holiday_hours', label: '주휴 시간', type: 'number', step: '0.5', required: true },
-        { name: 'unused_annual_leave_hours', label: '미사용 연차 정산 시간', type: 'number', step: '0.5', required: true },
-        { name: 'worker_deductions', label: '근로자 공제액(원)', type: 'number', required: true },
-        { name: 'employer_contributions', label: '기관 부담금(원)', type: 'number', required: true },
-        { name: 'annual_leave_opening_hours', label: '월초 남은 연차 시간', type: 'number', step: '0.5' },
+        { name: 'weekly_holiday_hours', label: '주휴 시간', type: 'number', min: 0, step: '0.5', required: true },
+        { name: 'unused_annual_leave_hours', label: '미사용 연차 정산 시간', type: 'number', min: 0, step: '0.5', required: true },
+        { name: 'worker_deductions', label: '근로자 공제액(원)', type: 'number', min: 0, required: true },
+        { name: 'employer_contributions', label: '기관 부담금(원)', type: 'number', min: 0, required: true },
+        { name: 'annual_leave_opening_hours', label: '월초 남은 연차 시간', type: 'number', min: 0, step: '0.5' },
         { name: 'annual_leave_earned_months', label: '이달 만근 여부', type: 'select', required: true, options: [['0', '아니요'], ['1', '예 (이달 만근, 연차 발생)']] },
         { name: 'zero_ok', label: '주휴 시간 또는 공제액이 0인 것이 맞습니다 (0으로 계산)', type: 'checkbox', full: true },
       ],
@@ -230,17 +233,17 @@ function PayrollDetail({ p, onClose, onChanged }) {
 
   // 원천 자료만 바뀐 경우: 지난 입력값 그대로 서버에 다시 계산을 요청한다
   const recalcSame = () => open({
-    title: `${p.name} ${scope.work_month} 다시 계산`,
+    title: <>{p.name} {scope.work_month} 다시 계산</>,
     intro: '근태·계약·규칙 같은 원천 자료는 새로 읽고, 주휴 시간·공제액 같은 조정값은 지난 계산에 입력한 값을 그대로 씁니다.',
     submitLabel: '지난 입력값으로 다시 계산',
     onSubmit: async () => { await api.post(`/api/payroll/${p.participation_id}/calculate`, prevInput); done(); return '다시 계산했습니다.' },
   })
 
   return (
-    <Modal wide title={`${p.name} · ${scope.work_month} 급여`} onClose={onClose}
+    <Modal wide title={<>{p.name} · {scope.work_month} 급여</>} onClose={onClose}
       footer={<>
-        {d && prevInput && <button className="btn" onClick={recalcSame}>지난 입력값으로 다시 계산</button>}
-        <button className="btn primary" disabled={d?.payment_locked} onClick={calc}>{d ? '값을 고쳐 다시 계산' : '계산'}</button>
+        {can && d && prevInput && <button className="btn" onClick={recalcSame}>지난 입력값으로 다시 계산</button>}
+        {can && <button className="btn primary" disabled={d?.payment_locked} onClick={calc}>{d ? '값을 고쳐 다시 계산' : '계산'}</button>}
       </>}>
       {r.error?.status === 404 ? <div className="alert info">아직 계산하지 않았습니다.</div> : <ErrorBox error={r.error} />}
       {d && (
@@ -270,20 +273,21 @@ function PayrollDetail({ p, onClose, onChanged }) {
 const RULE_FIELDS = [
   { name: 'version', label: '규칙 이름', required: true, placeholder: '2026 기준' },
   { name: 'wage_mode', label: '시급 방식', type: 'select', required: true, options: [['contract', '계약 시급'], ['fixed', '고정 시급']] },
-  { name: 'minimum_hourly_wage', label: '최저 시급(원)', type: 'number', required: true },
-  { name: 'hourly_wage', label: '고정 시급(원)', type: 'number', hint: '고정 시급 방식일 때' },
+  { name: 'minimum_hourly_wage', label: '최저 시급(원)', type: 'number', min: 0, required: true },
+  { name: 'hourly_wage', label: '고정 시급(원)', type: 'number', min: 0, hint: '고정 시급 방식일 때' },
   { name: 'rounding', label: '반올림', type: 'select', required: true, options: [['half_up', '반올림'], ['down', '내림'], ['up', '올림']] },
   { name: 'rounding_unit', label: '반올림 단위', type: 'select', required: true, options: [['1', '1원'], ['10', '10원'], ['100', '100원']] },
-  { name: 'annual_leave_days_per_month', label: '월 연차 발생일', type: 'number', step: '0.5', required: true },
-  { name: 'annual_leave_carryover_limit_hours', label: '연차 이월 한도(시간)', type: 'number' },
-  { name: 'weekly_holiday_days_per_week', label: '주휴 상한 일수', type: 'number', step: '0.1' },
+  { name: 'annual_leave_days_per_month', label: '월 연차 발생일', type: 'number', min: 0, step: '0.5', required: true },
+  { name: 'annual_leave_carryover_limit_hours', label: '연차 이월 한도(시간)', type: 'number', min: 0 },
+  { name: 'weekly_holiday_days_per_week', label: '주휴 상한 일수', type: 'number', min: 0, step: '0.1' },
   { name: 'weekly_holiday_weekday', label: '주휴 귀속 요일', type: 'select', options: '월화수목금토일'.split('').map((d, i) => [String(i), d]) },
   { name: 'settle_unused_annual_leave', label: '미사용 연차 정산', type: 'checkbox', full: true },
   { name: 'basis', label: '근거', type: 'textarea', required: true, full: true },
 ]
 
 function Rules() {
-  const { scope } = useApp()
+  const { scope, user } = useApp()
+  const can = canEdit(user.role)
   const depts = useDeptNames()
   const [modal, open] = useModal()
   const year = Number(scope.work_month.slice(0, 4))
@@ -311,7 +315,7 @@ function Rules() {
   })
 
   return (
-    <Card title={`${projName(depts, scope.project_code)} · ${year}년 규칙`} actions={<button className="btn primary sm" onClick={create}>규칙 등록</button>}>
+    <Card title={`${projName(depts, scope.project_code)} · ${year}년 규칙`} actions={can && <button className="btn primary sm" onClick={create}>규칙 등록</button>}>
       {/* 행을 누르면 바로 수정 창이 열려 규칙을 잘못 바꾸기 쉬워, 수정은 버튼으로만 연다 */}
       <Table {...rules} rows={rules.data} empty="등록된 규칙이 없습니다." emptyHint="규칙이 없으면 이 연도의 급여를 계산할 수 없습니다." columns={[
         { key: 'effective_month', label: '적용월' }, { key: 'version', label: '이름' },
@@ -319,8 +323,8 @@ function Rules() {
         { key: 'minimum_hourly_wage', label: '최저 시급', num: true, render: (r) => won(r.minimum_hourly_wage) },
         { key: 'annual_leave_days_per_month', label: '월 연차', num: true },
         { key: 'revision', label: '수정 횟수', num: true },
-        { key: 'a', label: '', sort: false, render: (r) => <button className="btn sm" onClick={() => edit(r)} aria-label={`${r.effective_month} 규칙 수정`}>수정</button> },
-      ]} />
+        can && { key: 'a', label: '', sort: false, render: (r) => <button className="btn sm" onClick={() => edit(r)} aria-label={`${r.effective_month} 규칙 수정`}>수정</button> },
+      ].filter(Boolean)} />
       {modal}
     </Card>
   )

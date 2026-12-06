@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { api } from '../api'
 import { Badge, Person, Card, ErrorBox, Modal, PageHead, Stat, Table, date, num, useApi, useApp, useModal, won } from '../ui'
+import { canEdit } from '../roles'
 
 const KIND_NAME = { join: '입사', exit: '퇴사' }
 
 export default function Settlements() {
-  const { scope, toast } = useApp()
+  const { scope, toast, user } = useApp()
+  const can = canEdit(user.role)
   const [modal, open] = useModal()
   const [view, setView] = useState(null)
   const [error, setError] = useState(null)
@@ -40,7 +42,7 @@ export default function Settlements() {
     try { cur = await api.get(`/api/settlements/${p.participation_id}`, { kind }) } catch { /* 기존 금액을 못 불러와도 확인은 받는다 */ }
     setBusy(null)
     open({
-      title: `${p.name} ${KIND_NAME[kind]} 다시 정산`, danger: true,
+      title: <>{p.name} {KIND_NAME[kind]} 다시 정산</>, danger: true,
       intro: [
         '다시 정산하면 지금 저장된 정산 금액을 새 계산 결과로 바꿉니다.',
         cur ? `지금 저장된 금액: 근무급 ${won(cur.base_pay)} · 주휴수당 ${won(cur.weekly_holiday_pay)} · 미사용 연차 ${won(cur.unused_annual_leave_pay)} · 예상 보수액 ${won(cur.expected_pay)}` : '지금 저장된 금액을 불러오지 못했습니다.',
@@ -65,7 +67,7 @@ export default function Settlements() {
             <span className="settle-kind">{KIND_NAME[k]} 정산</span>
             {st ? <Badge v={st} /> : <Badge v="x" tone="yellow">아직 안 함</Badge>}
             {st && <button className="btn sm ghost" onClick={() => setView({ p: r, kind: k })} aria-label={`${r.name} ${KIND_NAME[k]} 정산 결과 보기`}>결과 보기</button>}
-            <button className={`btn sm${st ? '' : ' primary'}`} disabled={!!busy} onClick={() => calc(r, k)}>{working ? '처리 중…' : st ? '다시 정산' : '정산하기'}</button>
+            {can && <button className={`btn sm${st ? '' : ' primary'}`} disabled={!!busy} onClick={() => calc(r, k)}>{working ? '처리 중…' : st ? '다시 정산' : '정산하기'}</button>}
           </div>
         )
       })}
@@ -99,7 +101,7 @@ function SettlementView({ p, kind, onClose }) {
   const s = useApi(`/api/settlements/${p.participation_id}`, { kind })
   const d = s.data
   return (
-    <Modal wide title={`${p.name} ${kind === 'join' ? '입사' : '퇴사'} 정산`} onClose={onClose}>
+    <Modal wide title={<>{p.name} {kind === 'join' ? '입사' : '퇴사'} 정산</>} onClose={onClose}>
       <ErrorBox error={s.error} />
       {d && (
         <>

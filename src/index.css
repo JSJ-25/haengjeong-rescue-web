@@ -665,7 +665,7 @@ th { box-shadow: 0 1px 0 var(--border); }
 @media (min-width: 2300px) { :root { --content-max: 1880px; } .content, .main > .foot { padding-left: 48px; padding-right: 48px; } }
 
 /* 자리 비움 화면 */
-.privacy { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; color: #fff; background: rgba(9, 20, 40, .74); backdrop-filter: blur(28px) saturate(.7); -webkit-backdrop-filter: blur(28px) saturate(.7); }
+.privacy { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; overflow-y: auto; color: #fff; background: rgba(9, 20, 40, .74); -webkit-backdrop-filter: blur(28px) saturate(.7); backdrop-filter: blur(28px) saturate(.7); }
 /* 가림막은 즉시 덮고, 가운데 글만 부드럽게 나타낸다 (애니메이션이 멈춰도 뒤 내용이 비치지 않게) */
 .privacy-col { animation: fadeUp .35s var(--ease) both; display: grid; justify-items: center; gap: 10px; padding: 24px; text-align: center; }
 .privacy-clock { font-size: clamp(64px, 8vw, 104px); font-weight: 700; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -870,3 +870,105 @@ button.user-card:hover .user-go { color: #fff; transform: translateX(2px); }
 .link-btn:hover { text-decoration-thickness: 2px; }
 /* 감사 로그의 긴 상세 데이터는 접어 두고, 펼치면 스크롤되는 상자에 보여 준다 */
 .audit-raw pre { max-height: 220px; max-width: 420px; overflow: auto; margin: 4px 0 0; padding: 6px 8px; background: var(--bg); border-radius: 6px; font-size: 11.5px; white-space: pre-wrap; }
+
+/* 부서 자료 웹 입력 표: 칸마다 입력칸이 들어가 행 간격을 줄인다 */
+.table-wrap.entry { max-height: 56vh; border: 1px solid var(--border); border-radius: 10px; }
+.table-wrap.entry th { white-space: nowrap; }
+.table-wrap.entry td { padding: 4px 6px; }
+
+.field-err { color: var(--danger); font-size: 12.5px; }
+.input.invalid { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(220, 53, 69, .12); }
+
+/* 좁은 화면(860px 이하)에서 접힌 메뉴는 위쪽 한 줄 아이콘 띠로 둔다. 세로로 쌓이면 본문이 첫 화면 아래로 밀려난다 */
+@media (max-width: 860px) {
+  .shell.collapsed .sidebar { flex-direction: row; flex-wrap: wrap; align-items: center; overflow: visible; padding: 6px 8px; gap: 2px; }
+  .shell.collapsed .brand { width: auto; padding: 6px; }
+  .shell.collapsed :is(.brand-text, .nav-group, .nav a span, .side-btn span, .user-text, .user-go) { display: none; }
+  .shell.collapsed .nav { display: flex; flex-wrap: wrap; flex: 1 1 auto; padding: 0; gap: 2px; }
+  .shell.collapsed :is(.nav-sec, .nav-items, .nav-items > div) { display: contents; }
+  .shell.collapsed .nav a { padding: 10px; width: auto; opacity: 1; }
+  .shell.collapsed .sidebar-foot { display: flex; flex-direction: row; align-items: center; gap: 2px; padding: 0; border: 0; margin: 0; }
+  .shell.collapsed .user-card { width: auto; padding: 6px; }
+  .shell.collapsed .side-btn { padding: 10px; }
+}
+
+/* 상단 바는 모든 폭에서 한 줄. 남는 폭이 모자라면 경로 표시 → 범위 선택칸(말줄임) 순으로 줄이고, 아이콘 묶음은 줄이지 않는다 */
+.topbar { flex-wrap: nowrap; gap: 10px; }
+.topbar > * { flex-shrink: 0; }
+.topbar > .spacer { flex: 1 1 0; min-width: 0; }
+.topbar > .crumb { flex-shrink: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.topbar > .crumb b { overflow: hidden; text-overflow: ellipsis; }
+.topbar > .ctx { flex: 0 1 auto; min-width: 0; }
+.ctx-item { min-width: 0; flex: 0 1 auto; }
+.ctx-item select { max-width: 150px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+#ctx-d { max-width: 170px; }
+.top-icons { display: flex; align-items: center; gap: 2px; }
+@media (max-width: 1600px) {
+  .kbd-btn { min-width: 0; width: 38px; padding: 0; justify-content: center; }
+  .kbd-btn span, .kbd-btn kbd { display: none; }
+}
+@media (max-width: 1100px) {
+  /* 이름표는 화면에서만 숨기고 스크린리더에는 남긴다 */
+  .ctx-item label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ctx-item select { max-width: 120px; }
+  #ctx-d { max-width: 130px; }
+}
+@media (max-width: 640px) {
+  .topbar { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .topbar > .spacer { display: none; }
+  /* 범위 칸은 남는 폭을 모두 쓰고, 넘치면 칸 안에서 옆으로 밀어 본다 */
+  .topbar > .ctx { flex: 1 1 0; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
+  .topbar > .ctx:focus-within { -webkit-mask-image: none; mask-image: none; }
+  .topbar > .ctx > .ctx-item { flex-shrink: 0; }
+  .topbar > .ctx::-webkit-scrollbar { display: none; }
+  .ctx-item { padding: 0 4px; }
+  .ctx-item select { max-width: 76px; font-size: 13px; }
+  #ctx-d { max-width: 84px; }
+  .ctx-item input[type=month] { width: 104px; font-size: 13px; }
+  .top-icons { gap: 0; }
+  .top-icons .icon-btn, .kbd-btn { width: 34px; height: 34px; }
+}
+
+/* ---------- 제출 현황판: 대시보드의 마감 진행 패널·숫자 카드를 그대로 쓰고 모자란 것만 ---------- */
+.field.locked { opacity: .5; }
+@media (min-width: 761px) { .close-steps.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.close-step.past:not(:last-child)::after { background: #5b8fe0; }
+.close-step.active.now .close-no { background: #256ef4; }
+@media (max-width: 600px) { .close:has(.close-steps.four) .close-head { flex-direction: column; align-items: flex-start; } .close:has(.close-steps.four) .close-score { justify-items: start; } }
+button.stat { font: inherit; color: inherit; text-align: left; }
+.stat[aria-pressed='true'] { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.overlay.drawer .modal:has(.board-drawer) { width: min(560px, 94vw); }
+/* 부서 카드: 상태색 왼쪽 띠 + 옅은 상태색 바탕. 상태는 아이콘·글자로도 알린다. --st 띠, --st-text 글자, --st-bg 바탕 */
+.dept-grid { list-style: none; margin: 0; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); gap: 14px; }
+.dept-grid.dense { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 10px; }
+.dept-grid > li { display: flex; min-width: 0; }
+.card.dept-card { width: 100%; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 14px 14px; font: inherit; color: var(--text); text-align: left; cursor: pointer; background: var(--st-bg); border-left: 6px solid var(--st); }
+.card.dept-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.dept-card.st-none { --st: #d99a06; --st-text: #7a5300; --st-bg: #fff9ea; }
+.dept-card.st-draft { --st: #7d8999; --st-text: #3f4a59; --st-bg: #f5f7f9; }
+.dept-card.st-submitted { --st: #256ef4; --st-text: #0b4bc0; --st-bg: #eff5ff; }
+.dept-card.st-approved { --st: #228738; --st-text: #17662d; --st-bg: #eff8f1; }
+.dept-card.st-rejected { --st: #de3412; --st-text: #a8260b; --st-bg: #fff1ed; }
+.dept-card > span { display: flex; }
+.dept-top { justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 6px 8px; }
+.dept-name { display: grid; min-width: 0; }
+.dept-name b { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+.dept-name small { font-size: 12.5px; color: var(--text-sub); }
+.badge.dept-pill { background: #fff; color: var(--st-text); border: 1px solid var(--st); }
+.dept-nums { gap: 8px; }
+.dept-nums > span { flex: 1; display: grid; gap: 2px; padding: 8px 10px; border-radius: var(--radius-sm); background: #fff; border: 1px solid var(--border); }
+.dept-nums small { display: flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--text-sub); }
+.dept-nums b { font-size: 26px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.dept-nums i { font-style: normal; font-size: 13px; font-weight: 500; color: var(--text-sub); margin-left: 2px; }
+.dept-nums > .bad { background: #b42a0e; border-color: #b42a0e; }
+.dept-nums > .bad :is(small, b, i) { color: #fff; }
+.dept-steps { gap: 4px; }
+.dept-steps > span { flex: 1; border-top: 4px solid #d3d9e0; padding-top: 4px; font-size: 12px; text-align: center; color: var(--text-sub); }
+.dept-steps > .on { border-top-color: var(--st); color: var(--st-text); font-weight: 700; }
+.dept-when { margin-top: auto; font-size: 12.5px; color: var(--text-sub); font-variant-numeric: tabular-nums; }
+.dense .card.dept-card { gap: 8px; padding: 10px 12px 10px 10px; }
+.dense .dept-name b { font-size: 15px; }
+.dense .dept-nums b { font-size: 19px; }
+.dense .dept-nums > span { padding: 4px 8px; }
+button[aria-pressed='true'].btn { background: var(--primary-weak); border-color: var(--primary); color: var(--primary-hover); }
+@media (max-width: 600px) { .dept-grid, .dept-grid.dense { grid-template-columns: 1fr; padding: 12px; } }
