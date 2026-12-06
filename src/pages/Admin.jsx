@@ -68,11 +68,11 @@ export function Users() {
   const edit = (u) => {
     const unknown = scopeFields(names, u.scopes).filter((f) => f.label.startsWith('목록에 없는 범위'))
     open({
-      title: `${u.name} (${u.username})`, cols: true,
+      title: <>{u.name} ({u.username})</>, cols: true,
       intro: [SCOPE_INTRO, unknown.length ? `목록에 없는 범위가 ${unknown.length}개 있습니다. 잘못 저장된 범위라면 체크를 풀고 맞는 부서를 고르세요.` : null].filter(Boolean).join('\n'),
       initial: { name: u.name, role: u.role, pii_access: u.pii_access, is_active: u.is_active, ...scopeInitial(u.scopes) },
       fields: [
-        { name: 'name', label: '이름' }, { name: 'role', label: '역할', type: 'select', required: true, options: ROLE_OPTS },
+        { name: 'name', label: '이름', maxLength: 50 }, { name: 'role', label: '역할', type: 'select', required: true, options: ROLE_OPTS },
         { name: 'password', label: '비밀번호 초기화', type: 'password', hint: '입력하면 다음 로그인 때 변경을 요구합니다.' },
         { name: 'pii_access', label: '개인정보 출력 권한', type: 'checkbox' },
         { name: 'is_active', label: '계정 사용', type: 'checkbox' },
@@ -184,7 +184,7 @@ function AuditVal({ k, x, who, depts }) {
     )
   }
   const v = String(x)
-  if (UUID.test(v)) return who[v] ? <span title={v}>{who[v]}</span> : <span className="muted" title={v}>내부 번호</span>
+  if (UUID.test(v)) return who[v] || <span className="muted" title={v}>내부 번호</span>
   if (ISO_TIME.test(v)) return dt(v)
   if (/department_code/.test(k)) return depts?.get(v) ?? v
   if (/project_code/.test(k)) return projName(depts, v)
@@ -216,7 +216,7 @@ function AuditChange({ before, after, who, depts }) {
   )
 }
 
-export function AuditLogs() {
+export function AuditLogs({ embedded }) {
   const [f, setF] = useState({ target_type: '', target_id: '' })
   const [offset, setOffset] = useState(0)
   const logs = useApi('/api/audit-logs', { ...f, limit: 50, offset })
@@ -233,7 +233,7 @@ export function AuditLogs() {
   }))
   return (
     <>
-      <PageHead tag="NFR-10" title="감사 로그" desc="개인정보 조회·출력, 수정, 승인 등 모든 중요 행위가 남습니다. 표 검색으로 처리자·행위를 찾을 수 있습니다." />
+      {!embedded && <PageHead tag="NFR-10" title="감사 로그" desc="개인정보 조회·출력, 수정, 승인 등 모든 중요 행위가 남습니다. 표 검색으로 처리자·행위를 찾을 수 있습니다." />}
       <Card title="기록" actions={<div className="filters">
         <select className="input sm" value={f.target_type} aria-label="대상 종류" onChange={(e) => { setOffset(0); setF({ ...f, target_type: e.target.value }) }}>
           <option value="">모든 대상</option>

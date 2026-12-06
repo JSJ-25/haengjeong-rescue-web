@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, form } from '../api'
 import { Check, CheckCircle2, Eye, Loader2, Upload } from 'lucide-react'
-import { Alert, Card, Dropzone, ErrorBox, PageHead, REASON, RowActions, Stat, Table, dt, num, useApi, useApp, useDeptNames, projName, useModal } from '../ui'
+import { Alert, Badge, Card, Dept, Dropzone, LABEL, PageHead, REASON, RowActions, Stat, Table, dt, errText, num, useApi, useApp, useDeptNames, projName, useModal, checkField } from '../ui'
 import { ISSUE_COLS } from './Submissions'
 
 const SCAN_STEPS = ['시트 구조를 읽는 중', '머리글 행을 찾는 중', '참여자 행과 합계 행을 구분하는 중', '금액·주민번호 형식을 검증하는 중', '전월 자료와 대조하는 중']
@@ -21,28 +21,75 @@ function Scanning({ commit }) {
   )
 }
 
+// 같은 부서·업무월을 부서 제출 포털과 엑셀 취합 양쪽에 올리면 중복 반영된다. 포털에서 제출·승인된 범위는 화면에서 막는다
+const DONE = ['submitted', 'approved']
+const UNVERIFIED = '제출 상태를 확인할 수 없어 반영하지 않았습니다.'
+// 목록이 아니거나 모르는 상태면 '제출 없음'으로 보지 않는다
+function judge(list, q) {
+  if (!Array.isArray(list)) return { kind: 'unknown' }
+  const mine = list.filter((s) => s.project_code === q.project_code && s.department_code === q.department_code && s.work_month === q.work_month)
+  const done = mine.find((s) => DONE.includes(s.latest?.status))
+  if (done) return { kind: 'blocked', s: done }
+  if (mine.some((s) => !['draft', 'rejected'].includes(s.latest?.status))) return { kind: 'unknown' }
+  return mine.length ? { kind: 'warn', s: mine[0] } : { kind: 'none' }
+}
+const statusText = (s) => `${LABEL[s.latest.status]?.[0] ?? s.latest.status}, ${s.latest.version}차`
+const blockedText = (s) => `이 부서는 ${s.work_month} 자료를 부서 제출 포털로 제출했습니다(${statusText(s)}). 중복 반영을 막기 위해 엑셀 취합을 사용할 수 없습니다. 내용을 바꾸려면 부서장이 반려한 뒤 포털에서 다시 제출하세요.`
+
 export default function Ingest() {
   const { scope, toast } = useApp()
   const depts = useDeptNames()
   const opts = (depts?.list || []).filter((d) => d.project_code === scope.project_code)
   const [modal, open] = useModal()
   const [v, setV] = useState({})
-  const [result, setResult] = useState(null)
+  const [got, setGot] = useState(null) // { key, file, r }
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(null)
+  const [failure, setFailure] = useState(null) // { key, file, text, retry }
   const files = useApi('/api/ingest/files', { project_code: scope.project_code, department_code: scope.department_code, work_month: scope.work_month })
 
+  // 범위나 파일을 바꾸면 이전 미리보기는 버린다 (미리본 범위와 다른 범위로 저장되지 않게)
+  const dep = v.department_code ?? scope.department_code
+  const key = [scope.project_code, dep, scope.work_month].join('|')
+  const target = scope.project_code && dep ? { project_code: scope.project_code, department_code: dep, work_month: scope.work_month } : null
+  const portal = useApi(target ? '/api/submissions' : null, target)
+  const month = useApi(scope.project_code ? '/api/submissions' : null, { project_code: scope.project_code, work_month: scope.work_month })
+  const sent = new Set((Array.isArray(month.data) ? month.data : []).filter((s) => s.work_month === scope.work_month && DONE.includes(s.latest?.status)).map((s) => `${s.project_code}|${s.department_code}`))
+  const verdict = !target ? { kind: 'none' } : portal.loading ? { kind: 'checking' } : portal.error ? { kind: 'unknown', error: portal.error } : judge(portal.data, target)
+  const locked = ['checking', 'unknown', 'blocked'].includes(verdict.kind)
+  const now = useRef({})
+  useLayoutEffect(() => { now.current = { key, file: v.file } })
+  const error = failure && failure.key === key && failure.file === v.file ? failure : null
+  const result = got && got.key === key && got.file === v.file ? got.r : null
+  const setResult = (r) => setGot(r ? { key, file: v.file, r } : null)
+  const running = useRef(false)
   const send = async (kind) => {
+    if (running.current || locked || !target) return
+    const fail = (text, retry) => setFailure({ key, file: v.file, text, retry })
+    const bad = checkField({ type: 'file', label: '엑셀 파일', required: true, accept: '.xlsx,.xls' }, v.file)
+    if (bad) return fail(bad)
+    running.current = true
     setBusy(true)
-    setError(null)
+    setFailure(null)
     try {
-      const r = await api.post(`/api/ingest/${kind}`, form({ project_code: scope.project_code, department_code: v.department_code || scope.department_code, work_month: scope.work_month, file: v.file }))
+      if (kind === 'commit') {
+        // 미리보기 뒤에 부서가 포털로 제출했을 수 있으므로 저장 직전에 다시 확인한다
+        const check = judge(await api.get('/api/submissions', target).catch(() => null), target)
+        if (now.current.key !== key || now.current.file !== v.file) return
+        if (check.kind === 'unknown') return fail(UNVERIFIED, true)
+        if (check.kind === 'blocked') {
+          setResult(null)
+          portal.reload()
+          month.reload()
+          return toast('그 사이 부서가 포털로 제출해 저장하지 않았습니다.', 'error')
+        }
+      }
+      const r = await api.post(`/api/ingest/${kind}`, form({ ...target, file: v.file }))
       setResult(r)
       if (kind === 'commit') {
         toast(r.duplicate ? '이미 저장된 파일입니다.' : '저장했습니다.')
         files.reload()
       }
-    } catch (e) { setError(e) } finally { setBusy(false) }
+    } catch (e) { fail(errText(e)) } finally { running.current = false; setBusy(false) }
   }
 
   const cancel = (f) => open({
@@ -52,7 +99,7 @@ export default function Ingest() {
     onSubmit: async (x) => { await api.post(`/api/ingest/files/${f.source_file_id}/cancel`, x); files.reload() },
   })
 
-  const ready = scope.project_code && (v.department_code || scope.department_code) && v.file
+  const ready = target && v.file && !locked
   const step = result?.applied ? 3 : result ? 2 : 1
   const blocking = result?.issues.some((i) => i.blocking)
   const STEPS = ['파일 선택', '미리보기 확인', '저장 완료']
@@ -73,23 +120,28 @@ export default function Ingest() {
           ))}
         </div>
         {!scope.project_code && <Alert type="warn">상단에서 사업을 먼저 선택하세요.</Alert>}
+        {verdict.kind === 'blocked' && <Alert type="error"><b>{blockedText(verdict.s)}</b> <Link to={`/submissions?open=${verdict.s.id}`}>제출 상세 보기</Link></Alert>}
+        {verdict.kind === 'warn' && <Alert type="warn">이 부서는 {scope.work_month} 자료가 부서 제출 포털에서 {verdict.s.latest.status === 'draft' ? '작성 중' : '반려'} 상태입니다({statusText(verdict.s)}). 두 곳에 모두 올리면 중복 반영될 수 있으니 확인하세요. <Link to={`/submissions?open=${verdict.s.id}`}>제출 상세 보기</Link></Alert>}
+        {verdict.kind === 'checking' && <Alert type="info">부서 제출 상태를 확인하는 중입니다.</Alert>}
+        {verdict.kind === 'unknown' && <Alert type="error">{UNVERIFIED}{verdict.error ? ` ${errText(verdict.error)}` : ''} <button type="button" className="btn sm" onClick={portal.reload}>다시 시도</button></Alert>}
         <div className="form cols" style={{ gridTemplateColumns: '220px 1fr', alignItems: 'start' }}>
           <label className="field"><span>부서<em>*</em></span>
             {opts.length
-              ? <select className="input" value={v.department_code ?? scope.department_code} onChange={(e) => setV({ ...v, department_code: e.target.value })}>
+              ? <select className="input" value={dep} onChange={(e) => setV({ ...v, department_code: e.target.value })}>
                   <option value="">선택하세요</option>
-                  {opts.map((d) => <option key={d.department_code} value={d.department_code}>{d.department_name}</option>)}
+                  {opts.map((d) => <option key={d.department_code} value={d.department_code}>{d.department_name}{sent.has(`${d.project_code}|${d.department_code}`) ? ' · 포털 제출 완료' : ''}</option>)}
                 </select>
-              : <input className="input" value={v.department_code ?? scope.department_code} onChange={(e) => setV({ ...v, department_code: e.target.value })} />}
-            <small>사업 {scope.project_code ? projName(depts, scope.project_code) : '-'} · 업무월 {scope.work_month}</small></label>
-          <div className="field"><span>엑셀 파일<em>*</em></span><Dropzone accept=".xlsx,.xls" value={v.file} onChange={(f) => { setV({ ...v, file: f }); setResult(null) }} /></div>
+              : <input className="input" value={dep} onChange={(e) => setV({ ...v, department_code: e.target.value })} />}
+            <small>사업 {scope.project_code ? projName(depts, scope.project_code) : '-'} · 업무월 {scope.work_month}</small>
+            {sent.has(`${scope.project_code}|${dep}`) && <span><Badge v="x" tone="blue">포털 제출 완료</Badge></span>}</label>
+          <div className={`field${locked ? ' locked' : ''}`} inert={locked}><span>엑셀 파일<em>*</em></span><Dropzone accept=".xlsx,.xls" value={v.file} onChange={(f) => { setV({ ...v, file: f }); setGot(null) }} /></div>
         </div>
         <div className="actions" style={{ marginTop: 16, justifyContent: 'flex-end' }}>
           <button className="btn" disabled={!ready || busy} onClick={() => send('preview')}>{busy && step === 1 ? <Loader2 size={15} className="spin" /> : <Eye size={15} />}미리보기</button>
-          <button className="btn primary" disabled={!result || result.applied || busy} onClick={() => send('commit')}>{busy && step === 2 ? <Loader2 size={15} className="spin" /> : <Upload size={15} />}저장</button>
+          <button className="btn primary" disabled={!result || result.applied || busy || locked} onClick={() => send('commit')}>{busy && step === 2 ? <Loader2 size={15} className="spin" /> : <Upload size={15} />}저장</button>
         </div>
       </Card>
-      <ErrorBox error={error} />
+      {error && <Alert type="error" style={{ marginTop: 16 }}>{error.text}{error.retry && <> <button type="button" className="btn sm" onClick={() => send('commit')}>다시 시도</button></>}</Alert>}
       {busy && <Scanning commit={!!result} />}
       {result && !busy && (
         <>
@@ -115,7 +167,7 @@ export default function Ingest() {
       )}
       <Card title="저장된 파일" count={files.data?.length}>
         <Table {...files} rows={files.data} empty="저장된 파일이 없습니다." columns={[
-          { key: 'filename', label: '파일', render: (r) => <b>{r.filename}</b> }, { key: 'department_code', label: '부서' },
+          { key: 'filename', label: '파일', render: (r) => <b>{r.filename}</b> }, { key: 'department_code', label: '부서', render: (r) => <><Dept code={r.department_code} />{sent.has(`${r.project_code}|${r.department_code}`) && <> <Badge v="x" tone="blue">포털 제출 완료</Badge></>}</> },
           { key: 'rows', label: '행', num: true }, { key: 'open_issues', label: '미해결 오류', num: true },
           { key: 'created_at', label: '저장 시각', render: (r) => dt(r.created_at) },
           { key: 'a', label: '', render: (r) => <RowActions><button className="btn sm danger" onClick={() => cancel(r)}>저장 취소</button></RowActions> },

@@ -4,7 +4,7 @@ import ClosePipeline from './ClosePipeline'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { AlertOctagon, AlertTriangle, ArrowRight, CheckCircle2, CircleCheck, Check, FileSearch, Info, Sparkles, Inbox, Landmark, ListTodo, UserCheck, Users } from 'lucide-react'
-import { Badge, Bar, Card, Dept, Live, projName, useDeptNames, useInterval, ErrorBox, PageHead, REASON, RowActions, Seg, Stat, Table, WORK_KIND, date, dt, num, today, useApi, useApp, useModal, won, useUrlState } from '../ui'
+import { Badge, Bar, Card, Dept, Live, projName, useDeptNames, useInterval, ErrorBox, PageHead, REASON, RowActions, Seg, Stat, Table, WORK_KIND, date, dt, num, today, useApi, useApp, useModal, won, useUrlState, toNum } from '../ui'
 import { displayName } from '../names'
 
 // 업무월이 이번 달이면 오늘, 지난 달이면 그 달 말일 기준
@@ -61,7 +61,7 @@ function AgentLog({ snap }) {
   )
 }
 
-const hhmm = (t) => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
+const hhmm = (t) => { const d = new Date(t); return Number.isNaN(d.getTime()) ? '-' : d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) }
 // 내 확인 메모: 같은 문장(같은 수치)일 때만 유지된다. 수치가 바뀌면 다시 메모해야 한다.
 // 서버에 저장할 곳이 없어 이 브라우저에만 남는다. 다른 PC·다른 담당자에게는 보이지 않으므로 공식 확인 기록처럼 보이지 않게 한다.
 const OK_KEY = 'brief-ok'
@@ -141,7 +141,7 @@ function Briefing({ lines, at, month }) {
   )
 }
 
-const pct = (m) => (m?.availability === 'available' ? `${Number(m.value).toFixed(1)}` : null)
+const pct = (m) => (m?.availability === 'available' && toNum(m.value) !== null ? toNum(m.value).toFixed(1) : null)
 
 export default function Dashboard() {
   const { scope } = useApp()
@@ -185,7 +185,7 @@ export default function Dashboard() {
   const noSubs = Array.isArray(subs.data) && subs.data.length === 0
   const due = (Array.isArray(sched.data) ? sched.data : []).map((x) => x.due_date).sort()[0]
   const dueDays = due && Math.round((new Date(due) - new Date(today())) / 86400000)
-  const dueText = !due ? '마감 일정이 등록되지 않았습니다.' : dueDays > 0 ? `제출 마감(${due})까지 ${dueDays}일 남았습니다.` : dueDays === 0 ? `오늘(${due})이 제출 마감일입니다.` : `제출 마감(${due})이 ${-dueDays}일 지났습니다.`
+  const dueText = !due || !Number.isFinite(dueDays) ? '마감 일정이 등록되지 않았습니다.' : dueDays > 0 ? `제출 마감(${due})까지 ${dueDays}일 남았습니다.` : dueDays === 0 ? `오늘(${due})이 제출 마감일입니다.` : `제출 마감(${due})이 ${-dueDays}일 지났습니다.`
   const lines = !d?.budget || !Array.isArray(subs.data) || !Array.isArray(issues.data) ? [] : [
     noSubs && { key: 'nosubs', tone: due && dueDays < 0 ? 'red' : 'yellow', text: `${scope.work_month} 업무월에 접수된 부서 제출이 아직 없습니다. ${dueText}`, to: '/deadlines', cta: '마감 일정 보기',
       src: '부서 제출', why: '이 업무월에 부서 제출이 한 건도 없으면, 검증 오류가 0건이어도 정상으로 보지 않고 알립니다.', facts: [['접수된 제출', '0건'], ['제출 마감일', due || '미등록']] },

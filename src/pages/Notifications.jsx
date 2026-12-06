@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api'
 import { Bell } from 'lucide-react'
-import { Card, Empty, PageHead, dt, useApi, useDeptNames, useAgencyNames, WORK_KIND } from '../ui'
+import { Card, Empty, PageHead, dt, useApi, useDeptNames, useAgencyNames, WORK_KIND, useApp, errText } from '../ui'
 import { readableMessage } from '../names'
 
 export default function Notifications() {
@@ -9,7 +9,14 @@ export default function Notifications() {
   const list = useApi('/api/notifications', { unread_only: unread, limit: 100 })
   const depts = useDeptNames()
   const agencies = useAgencyNames()
-  const read = async (n) => { await api.patch(`/api/notifications/${n.id}/read`); list.reload() }
+  // 읽음 처리는 한 번만 보내고, 실패하면 알린다
+  const { toast } = useApp()
+  const [busy, setBusy] = useState(null)
+  const read = async (n) => {
+    if (busy) return
+    setBusy(n.id)
+    try { await api.patch(`/api/notifications/${n.id}/read`) } catch (e) { toast(errText(e), 'error') } finally { setBusy(null); list.reload() }
+  }
   return (
     <>
       <PageHead tag="FN-15" title="알림" desc="마감·독촉, 반려, 업무 알림입니다.">
@@ -23,7 +30,7 @@ export default function Notifications() {
                 <span>{!n.read_at && <b style={{ color: 'var(--primary)' }}>● </b>}{readableMessage(n.message, { depts, agencies, kinds: WORK_KIND })}</span>
                 <span className="actions">
                   <span className="muted" style={{ fontSize: 13 }}>{dt(n.created_at)}</span>
-                  {!n.read_at && <button className="btn sm" onClick={() => read(n)}>읽음</button>}
+                  {!n.read_at && <button className="btn sm" disabled={!!busy} onClick={() => read(n)}>{busy === n.id ? '처리 중…' : '읽음'}</button>}
                 </span>
               </div>
             ))}
