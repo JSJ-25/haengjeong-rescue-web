@@ -4,6 +4,7 @@ import { api, form } from '../api'
 import { Check, CheckCircle2, Eye, Loader2, Upload } from 'lucide-react'
 import { Alert, Badge, Card, Dept, Dropzone, LABEL, PageHead, REASON, RowActions, Stat, Table, dt, errText, num, useApi, useApp, useDeptNames, projName, useModal, checkField } from '../ui'
 import { ISSUE_COLS } from './Submissions'
+import { canOpen } from '../roles'
 
 const SCAN_STEPS = ['시트 구조를 읽는 중', '머리글 행을 찾는 중', '참여자 행과 합계 행을 구분하는 중', '금액·주민번호 형식을 검증하는 중', '전월 자료와 대조하는 중']
 
@@ -37,7 +38,10 @@ const statusText = (s) => `${LABEL[s.latest.status]?.[0] ?? s.latest.status}, ${
 const blockedText = (s) => `이 부서는 ${s.work_month} 자료를 부서 제출 포털로 제출했습니다(${statusText(s)}). 중복 반영을 막기 위해 엑셀 취합을 사용할 수 없습니다. 내용을 바꾸려면 부서장이 반려한 뒤 포털에서 다시 제출하세요.`
 
 export default function Ingest() {
-  const { scope, toast } = useApp()
+  const { scope, toast, user } = useApp()
+  // 제출 포털이 없는 역할(인건비 담당)은 포털 대신 제출 현황판으로 안내한다
+  const hasPortal = canOpen(user.role, '/submissions')
+  const detail = (s) => (hasPortal ? <Link to={`/submissions?open=${s.id}`}>제출 상세 보기</Link> : <Link to="/board">제출 현황판 보기</Link>)
   const depts = useDeptNames()
   const opts = (depts?.list || []).filter((d) => d.project_code === scope.project_code)
   const [modal, open] = useModal()
@@ -109,7 +113,7 @@ export default function Ingest() {
       {/* 엑셀을 올리는 곳이 두 군데라 어느 쪽을 써야 하는지 헷갈리지 않게 용도를 나눠 알린다 */}
       <Alert type="info">
         <b>이 화면은 인건비 담당자가 부서의 자체 엑셀을 대신 저장할 때 씁니다.</b> 부서가 표준 양식이 아닌 산출내역 엑셀을 보내 온 경우, 여기서 읽어 미리보고 저장합니다.{'\n'}
-        부서가 표준 양식으로 직접 제출·승인까지 하는 경우는 <Link to="/submissions">부서 제출 포털</Link>을 씁니다. 같은 달·같은 부서 자료를 두 곳에 모두 올리면 중복 반영 오류가 날 수 있습니다.
+        부서가 표준 양식으로 직접 제출·승인까지 하는 경우는 {hasPortal ? <Link to="/submissions">부서 제출 포털</Link> : '부서 제출 포털'}을 씁니다. 같은 달·같은 부서 자료를 두 곳에 모두 올리면 중복 반영 오류가 날 수 있습니다.
       </Alert>
       <Card pad>
         <div className="stepper">
@@ -120,8 +124,8 @@ export default function Ingest() {
           ))}
         </div>
         {!scope.project_code && <Alert type="warn">상단에서 사업을 먼저 선택하세요.</Alert>}
-        {verdict.kind === 'blocked' && <Alert type="error"><b>{blockedText(verdict.s)}</b> <Link to={`/submissions?open=${verdict.s.id}`}>제출 상세 보기</Link></Alert>}
-        {verdict.kind === 'warn' && <Alert type="warn">이 부서는 {scope.work_month} 자료가 부서 제출 포털에서 {verdict.s.latest.status === 'draft' ? '작성 중' : '반려'} 상태입니다({statusText(verdict.s)}). 두 곳에 모두 올리면 중복 반영될 수 있으니 확인하세요. <Link to={`/submissions?open=${verdict.s.id}`}>제출 상세 보기</Link></Alert>}
+        {verdict.kind === 'blocked' && <Alert type="error"><b>{blockedText(verdict.s)}</b> {detail(verdict.s)}</Alert>}
+        {verdict.kind === 'warn' && <Alert type="warn">이 부서는 {scope.work_month} 자료가 부서 제출 포털에서 {verdict.s.latest.status === 'draft' ? '작성 중' : '반려'} 상태입니다({statusText(verdict.s)}). 두 곳에 모두 올리면 중복 반영될 수 있으니 확인하세요. {detail(verdict.s)}</Alert>}
         {verdict.kind === 'checking' && <Alert type="info">부서 제출 상태를 확인하는 중입니다.</Alert>}
         {verdict.kind === 'unknown' && <Alert type="error">{UNVERIFIED}{verdict.error ? ` ${errText(verdict.error)}` : ''} <button type="button" className="btn sm" onClick={portal.reload}>다시 시도</button></Alert>}
         <div className="form cols" style={{ gridTemplateColumns: '220px 1fr', alignItems: 'start' }}>
