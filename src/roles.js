@@ -20,9 +20,10 @@ export const canRevealPii = (user) => !!user?.pii_access && user.role !== VIEWER
 export const homeOf = (role) => (role === STAFF ? '/submissions' : role === HEAD ? '/approvals' : role === VIEWER ? '/board' : MENU[role] ? '/' : '/notifications')
 
 // 사이드바 묶음과 화면 경로. 순서대로 보인다
+// 인건비 담당은 부서 제출 포털을 쓰지 않는다(제출·승인은 부서가 하고, 제출 상황은 제출 현황판에서 본다)
 const OFFICE = [
   ['업무', ['/', '/participants']],
-  ['자료 취합·검증', ['/submissions', '/ingest', '/validation', '/changes']],
+  ['자료 취합·검증', ['/ingest', '/validation', '/changes']],
   ['인건비·보험', ['/payroll', '/settlements', '/insurance']],
   ['제출·마감', ['/board', '/exports', '/deadlines']],
 ]
@@ -47,6 +48,10 @@ export const MENU = {
 }
 // 알 수 없는 역할은 가장 좁게: 업무 메뉴 없이 알림만 (처음 화면도 알림)
 export const menuOf = (role) => MENU[role] ?? []
+// 이 역할 메뉴에 있는 화면인지. 메뉴에 없는 화면으로 가는 링크는 감추거나 다른 화면으로 돌린다
+export const canOpen = (role, path) => menuOf(role).some(([, paths]) => paths.includes(path))
+// 부서 제출을 보러 가는 곳: 제출 포털이 없는 역할(인건비 담당)은 제출 현황판(state: 현황판 상태 필터)
+export const subsTo = (role, state) => (canOpen(role, '/submissions') ? '/submissions' : state ? `/board?state=${state}` : '/board')
 
 // 부서 역할에게는 같은 화면을 하는 일에 맞는 이름으로 보여 준다
 export const LABEL_FOR = { [STAFF]: { '/submissions': '부서 자료 제출' }, [HEAD]: { '/submissions': '부서 자료 제출' } }
