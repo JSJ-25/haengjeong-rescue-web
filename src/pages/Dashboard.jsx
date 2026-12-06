@@ -226,7 +226,7 @@ export default function Dashboard() {
         <Live at={at} onRefresh={refresh} busy={busy} />
       </PageHead>
       <ErrorBox error={s.error} />
-      <ClosePipeline scope={scope} subs={subs.data} issues={issues.data} pay={pay.data} ins={ins.data} />
+      <ClosePipeline scope={scope} subs={subs.data} issues={issues.data} pay={pay.data} ins={ins.data} denied={{ pay: pay.error?.status === 403, ins: ins.error?.status === 403 }} />
 
       <div className="grid grid-2">
         {lines.length > 0 ? <Briefing lines={lines} at={at} month={scope.work_month} /> : <div className="card"><div className="card-body"><div className="skel" style={{ width: '70%' }} /></div></div>}

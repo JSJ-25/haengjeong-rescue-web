@@ -190,6 +190,8 @@ function AuditVal({ k, x, who, depts }) {
   if (/project_code/.test(k)) return projName(depts, v)
   if (k === 'role') return ROLE[v] ?? v
   if (k === 'insurance_type') return INSURANCE[v] ?? v
+  // 바뀐 항목 목록(field·fields)은 값이 필드 이름이므로 항목 이름표로 바꾼다
+  if (k === 'field' || k === 'fields') return AUDIT_FIELD[v] ?? v
   return AUDIT_VALUE[v] ?? LABEL[v]?.[0] ?? WORK_KIND[v] ?? v
 }
 // 바뀐 항목만 전·후로 나란히 보여 준다

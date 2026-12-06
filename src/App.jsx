@@ -442,6 +442,17 @@ function ContextBar() {
     const first = own.find((o) => !scope.project_code || !o.project_code || o.project_code === scope.project_code) || own[0]
     setScope({ ...scope, project_code: first.project_code || scope.project_code, department_code: first.department_code })
   }, [dept, own.length, scope.project_code, scope.department_code]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 부서 역할이 아닌 계정: 다른 계정으로 고른 사업·부서가 남아 있는데 지금 계정이 볼 수 없으면 되돌린다.
+  // (부서 역할은 위에서 자기 부서로 맞추므로 여기서는 건드리지 않는다)
+  // 사업·부서 목록을 둘 다 불러온 뒤에만 판단한다(불러오는 중이거나 실패했을 때는 그대로 둔다).
+  useEffect(() => {
+    if (dept || !depts || !names) return
+    if (scope.project_code && !projects.includes(scope.project_code)) {
+      setScope({ ...scope, project_code: projects.length === 1 ? projects[0] : '', department_code: '' })
+    } else if (scope.department_code && !deptOpts.some((d) => d.department_code === scope.department_code)) {
+      setScope({ ...scope, department_code: '' })
+    }
+  }, [dept, depts, names, scope.project_code, scope.department_code]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="ctx" role="group" aria-label="조회 범위" title={scopeLock || undefined}>
       <div className="ctx-item">
@@ -499,7 +510,7 @@ function Palette({ items, role, onClose }) {
     else if (e.key === 'Escape') onClose()
   }
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="overlay palette-wrap" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="palette" role="dialog" aria-label="메뉴 검색">
         <div className="palette-input"><Search size={18} /><input autoFocus placeholder="메뉴나 할 일로 이동 (예: 인건비, 계좌 변경)" value={q} onChange={(e) => { setQ(e.target.value); setI(0) }} onKeyDown={key} /></div>
         <div className="palette-list" role="listbox">
