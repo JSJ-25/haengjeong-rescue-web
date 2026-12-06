@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { AlertOctagon, AlertTriangle, ArrowRight, CalendarCheck, CheckCircle2, CircleAlert, CircleCheck, CircleDashed, Clock3, FileCheck2, Info, ListChecks, PencilLine, Search, Send, Wallet, XCircle } from 'lucide-react'
 import { Alert, Badge, Card, Empty, ErrorBox, Modal, PageHead, Stat, dt, num, today, useApi, useApp, useDeptNames, useUrlState } from '../ui'
-import { canEdit } from '../roles'
+import { canEdit, canOpen } from '../roles'
 
 // 제출 현황판 (인건비 담당자·시스템 관리자·조회자). 현황 대시보드와 같은 모양(마감 진행 패널·숫자 카드·브리핑)을 그대로 쓴다.
 // 부서 목록에 있는데 제출이 없으면 '미제출'로 본다. 제출 대상 부서 확정·독촉은 마감·독촉 화면에서 한다
@@ -152,12 +152,15 @@ function DeptGrid({ rows, filter, onClearFilter, showProject, onOpen }) {
 }
 
 function DeptDrawer({ row, month, edit, onClose }) {
+  const { user } = useApp()
+  // 제출 포털이 없는 역할(인건비 담당)은 이 창에서 내용을 보고, 상세 화면으로 가는 버튼은 두지 않는다
+  const portal = canOpen(user.role, '/submissions')
   const detail = useApi(row.sub ? `/api/submissions/${row.sub.id}` : null)
   const versions = [...(detail.data?.versions || [])].sort((a, b) => b.version - a.version)
   return (
     <Modal wide title={row.name} sub={`${row.project} · ${month}`} onClose={onClose} footer={<>
       <button type="button" className="btn" onClick={onClose}>닫기</button>
-      {row.sub ? <Link className="btn primary" to={`/submissions?open=${row.sub.id}`}>제출 상세 보기<ArrowRight size={15} /></Link>
+      {row.sub ? portal && <Link className="btn primary" to={`/submissions?open=${row.sub.id}`}>제출 상세 보기<ArrowRight size={15} /></Link>
         : edit && <Link className="btn primary" to="/deadlines">마감·독촉으로<ArrowRight size={15} /></Link>}
     </>}>
       <div className="board-drawer">
@@ -257,7 +260,7 @@ export default function Board() {
     bank.error && { key: 'bankfail', tone: 'yellow', text: '계좌 변경 확인 여부를 불러오지 못했습니다.' },
     issues > 0 && { key: 'issues', tone: 'red', text: `미해결 검증 오류가 ${issues}건 (${issueRows.length}개 부서) 남아 있습니다.`, to: edit ? '/validation' : null, cta: '오류 보기' },
     of('rejected').length > 0 && { key: 'rejected', tone: 'yellow', text: `반려 ${of('rejected').length}곳: ${names3(of('rejected'))}. 부서의 재제출을 확인하세요.` },
-    of('submitted').length > 0 && { key: 'waiting', tone: 'yellow', text: `승인 대기 ${of('submitted').length}곳: ${names3(of('submitted'))}.`, to: '/submissions', cta: '제출 포털 보기' },
+    of('submitted').length > 0 && { key: 'waiting', tone: 'yellow', text: `승인 대기 ${of('submitted').length}곳: ${names3(of('submitted'))}.`, to: canOpen(user.role, '/submissions') ? '/submissions' : null, cta: '제출 포털 보기' },
     of('none').length > 0 && { key: 'none', tone: 'blue', text: `미제출 ${of('none').length}곳: ${names3(of('none'))}.`, to: edit ? '/deadlines' : null, cta: '마감·독촉' },
   ].filter(Boolean)
   if (!lines.length) lines.push({ key: 'ok', tone: 'green', text: '지금 확인할 항목이 없습니다.' })

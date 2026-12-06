@@ -13,7 +13,7 @@ const hhmm = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', min
 // 월 마감 진행: 제출 → 검증 → 인건비 → 4대보험 → 지급.
 // 각 단계는 이미 불러온 현황 API 값으로 판정한다. 앞 단계가 끝나지 않으면 다음 단계는 '대기'.
 // state: done | active | blocked | todo
-function judge({ subs, issues, pay, ins, denied = {} }) {
+function judge({ subs, issues, pay, ins, denied = {}, subsTo = '/submissions' }) {
   const approved = subs.filter((s) => s.latest.status === 'approved').length
   const blocking = issues.filter((i) => i.blocking).length
   const st = (k) => pay?.payment_statuses?.find((x) => x.status === k)?.participant_count || 0
@@ -26,7 +26,7 @@ function judge({ subs, issues, pay, ins, denied = {} }) {
 
   return [
     {
-      key: 'submit', label: '부서 제출', icon: Send, to: '/submissions',
+      key: 'submit', label: '부서 제출', icon: Send, to: subsTo,
       state: !subs.length ? 'todo' : approved === subs.length ? 'done' : subs.some((s) => s.latest.status === 'rejected') ? 'blocked' : 'active',
       metric: subs.length ? `${approved} / ${subs.length} 부서 승인` : '접수된 제출 없음',
       ratio: subs.length ? approved / subs.length : 0,
@@ -67,9 +67,9 @@ const STATE = { done: ['완료', 'green'], active: ['진행 중', 'blue'], block
 
 // pay: /api/payroll/summary, ins: /api/insurance/summary 응답 (사업 미선택이면 null)
 // denied: { pay, ins } — 이 계정이 볼 권한이 없어 값이 없는 경우(부서 담당자 등). '사업 선택 필요'와 구분한다
-export default function ClosePipeline({ scope, subs, issues, pay, ins, denied }) {
+export default function ClosePipeline({ scope, subs, issues, pay, ins, denied, subsTo }) {
   const has = !!scope.project_code
-  const steps = judge({ subs: subs || [], issues: issues || [], pay: pay?.participant_count !== undefined ? pay : null, ins: Array.isArray(ins?.totals) ? ins : null, denied })
+  const steps = judge({ subs: subs || [], issues: issues || [], pay: pay?.participant_count !== undefined ? pay : null, ins: Array.isArray(ins?.totals) ? ins : null, denied, subsTo })
   // 앞 단계가 끝나지 않았으면 뒤 단계는 잠근다 (막힘·완료는 그대로 보여준다)
   let open = true
   for (const s of steps) {

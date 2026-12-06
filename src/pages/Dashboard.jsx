@@ -6,6 +6,7 @@ import { api } from '../api'
 import { AlertOctagon, AlertTriangle, ArrowRight, CheckCircle2, CircleCheck, Check, FileSearch, Info, Sparkles, Inbox, Landmark, ListTodo, UserCheck, Users } from 'lucide-react'
 import { Badge, Bar, Card, Dept, Live, projName, useDeptNames, useInterval, ErrorBox, PageHead, REASON, RowActions, Seg, Stat, Table, WORK_KIND, date, dt, num, today, useApi, useApp, useModal, won, useUrlState, toNum } from '../ui'
 import { displayName } from '../names'
+import { subsTo } from '../roles'
 
 // 업무월이 이번 달이면 오늘, 지난 달이면 그 달 말일 기준
 export const asOf = (month) => {
@@ -18,6 +19,7 @@ export const asOf = (month) => {
 // 새로고침이 끝날 때마다 세 에이전트가 무엇을 다시 확인했는지 한 줄씩 남긴다.
 // 이전 값과 달라진 줄은 '확인 필요'로 담당자에게 넘기고, 담당자가 확인하면 누가 언제 봤는지 남긴다.
 const LOG_TO = { 0: '/validation', 1: '/changes?field=bank_account&confirmed=false', 2: '/submissions' }
+const logTo = (a, role) => (a === 2 ? subsTo(role) : LOG_TO[a])
 function AgentLog({ snap }) {
   const { user } = useApp()
   const [log, setLog] = useState([])
@@ -51,7 +53,7 @@ function AgentLog({ snap }) {
             <i /><span><b>{AGENTS[x.a].name.replace(' 에이전트', '')}</b>{x.text}
               {x.chg && (x.ack
                 ? <span className="stamp"><Check size={11} />확인 · {x.ack}</span>
-                : <span className="log-act"><span className="chg">변동 · 확인 필요</span><Link to={LOG_TO[x.a]}>보기</Link><button type="button" onClick={() => ack(x.id)}>확인</button></span>)}
+                : <span className="log-act"><span className="chg">변동 · 확인 필요</span><Link to={logTo(x.a, user?.role)}>보기</Link><button type="button" onClick={() => ack(x.id)}>확인</button></span>)}
             </span><time>{x.time}</time>
           </li>
         ))}
@@ -144,7 +146,8 @@ function Briefing({ lines, at, month }) {
 const pct = (m) => (m?.availability === 'available' && toNum(m.value) !== null ? toNum(m.value).toFixed(1) : null)
 
 export default function Dashboard() {
-  const { scope } = useApp()
+  const { scope, user } = useApp()
+  const subsAt = subsTo(user.role)
   const depts = useDeptNames()
   const [modal, open] = useModal()
   const [state, setState] = useUrlState('state', 'unprocessed')
@@ -197,7 +200,7 @@ export default function Dashboard() {
       src: '인건비 계산', why: '계산할 때 저장한 출결·계약·규칙 지문이 지금 원천과 다르면 재계산 대상으로 봅니다.', facts: [['계산 대상', `${num(pay.data.participant_count)}명`], ['재계산 필요', `${pay.data.recalculation_required_count}건`]] },
     insReview > 0 && { key: 'ins', tone: 'yellow', text: `4대보험 고지 중 귀속을 확인해야 하는 건이 ${insReview}건 있습니다.`, to: '/insurance', cta: '확인하기',
       src: '4대보험 귀속', why: '공단 고지 중 사업·참여월을 자동으로 정하지 못해 ‘확인 필요’로 남은 건을 셉니다.', facts: [['확인 필요', `${insReview}건`]] },
-    pending > 0 && { key: 'pending', tone: 'yellow', text: `부서에서 올린 제출 ${pending}건이 승인을 기다리고 있습니다.`, to: '/submissions', cta: '검토하기',
+    pending > 0 && { key: 'pending', tone: 'yellow', text: `부서에서 올린 제출 ${pending}건이 승인을 기다리고 있습니다.`, to: subsTo(user.role, 'submitted'), cta: subsAt === '/submissions' ? '검토하기' : '현황판 보기',
       src: '부서 제출', why: '부서별 최신 제출 중 상태가 ‘제출’(승인 전)인 건을 셉니다.', facts: [['전체 제출', `${subs.data.length}건`], ['승인 대기', `${pending}건`]] },
     cnt('rejected') > 0 && { key: 'rejected', tone: 'yellow', text: `반려된 제출이 ${cnt('rejected')}건 있습니다. 부서의 재제출을 확인하세요.`, to: '/deadlines', cta: '독촉하기',
       src: '부서 제출', why: '부서별 최신 제출이 ‘반려’ 상태인 건을 셉니다.', facts: [['반려', `${cnt('rejected')}건`]] },
@@ -226,7 +229,7 @@ export default function Dashboard() {
         <Live at={at} onRefresh={refresh} busy={busy} />
       </PageHead>
       <ErrorBox error={s.error} />
-      <ClosePipeline scope={scope} subs={subs.data} issues={issues.data} pay={pay.data} ins={ins.data} denied={{ pay: pay.error?.status === 403, ins: ins.error?.status === 403 }} />
+      <ClosePipeline scope={scope} subsTo={subsAt} subs={subs.data} issues={issues.data} pay={pay.data} ins={ins.data} denied={{ pay: pay.error?.status === 403, ins: ins.error?.status === 403 }} />
 
       <div className="grid grid-2">
         {lines.length > 0 ? <Briefing lines={lines} at={at} month={scope.work_month} /> : <div className="card"><div className="card-body"><div className="skel" style={{ width: '70%' }} /></div></div>}
@@ -236,12 +239,12 @@ export default function Dashboard() {
       <div className="grid grid-4">
         <Stat icon={Users} label="현재 재직" value={num(d?.personnel.current.value)} unit="명" loading={s.loading} hint={<span title={d?.personnel.current.definition}>오늘 근무 중인 참여자 수 ⓘ</span>} to="/participants" />
         <Stat icon={UserCheck} tone="green" label="이달 참여" value={num(d?.personnel.month_participants.value)} unit="명" loading={s.loading} hint={`퇴사 ${num(d?.personnel.exited.value)}명`} />
-        <Stat icon={Inbox} tone="yellow" label="승인 대기 제출" value={pending} unit="건" attn={pending > 0} loading={subs.loading} hint={<>제출 포털에서 확인 <ArrowRight size={12} /></>} to="/submissions" />
+        <Stat icon={Inbox} tone="yellow" label="승인 대기 제출" value={pending} unit="건" attn={pending > 0} loading={subs.loading} hint={<>{subsAt === '/submissions' ? '제출 포털' : '제출 현황판'}에서 확인 <ArrowRight size={12} /></>} to={subsTo(user.role, 'submitted')} />
         <Stat icon={AlertOctagon} tone="gray" label="미해결 검증 오류" value={num(issues.data?.length)} unit="건" attn={blocking > 0} loading={issues.loading} hint={<>계산을 막는 오류 {blocking}건 <ArrowRight size={12} /></>} to="/validation" />
       </div>
 
       <div className="grid grid-2" style={{ marginTop: 16 }}>
-        <Card title="부서 제출 진행" count={subs.data?.length} actions={<Link to="/submissions" className="btn sm ghost">전체 보기<ArrowRight size={14} /></Link>} pad>
+        <Card title="부서 제출 진행" count={subs.data?.length} actions={<Link to={subsAt} className="btn sm ghost">전체 보기<ArrowRight size={14} /></Link>} pad>
           <Bar parts={subParts} />
           <div className="legend">{subParts.map(([v, t, l]) => <span key={l}><i className={`bar-${t}`} />{l} <b>{v}</b></span>)}</div>
           {!subs.loading && !subs.data?.length && <p className="muted" style={{ marginTop: 12 }}>이 업무월에 접수된 제출이 없습니다.</p>}
