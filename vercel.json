@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://flashing-cornell-bit-economies.trycloudflare.com/api/:path*"
+      "destination": "https://trade-remarkable-end-sig.trycloudflare.com/api/:path*"
     },
     {
       "source": "/health",
-      "destination": "https://flashing-cornell-bit-economies.trycloudflare.com/health"
+      "destination": "https://trade-remarkable-end-sig.trycloudflare.com/health"
     },
     {
       "source": "/(.*)",
